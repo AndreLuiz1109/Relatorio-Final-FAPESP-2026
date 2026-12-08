@@ -1,4 +1,4 @@
-Pesquisa financiada pela FAPESP, processo nº 2026/01370-6.
+Códigos da pesquisa financiada pela FAPESP, processo nº 2026/01370-6.
 
 Os caminhos de pastas estão definidos no início de cada script e devem ser
 ajustados ao computador de quem for rodar. O script "1. Dados.R" baixa os
