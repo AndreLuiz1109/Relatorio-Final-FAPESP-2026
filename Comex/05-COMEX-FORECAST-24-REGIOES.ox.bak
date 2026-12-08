@@ -1,0 +1,159 @@
+﻿#include <oxstd.oxh>
+#import <packages/PcGive/pcgive>
+
+EstimarNivel(const sArquivoDat, const sPastaBaseSaida, const sNivel)
+{
+    println("\n========================================================");
+    println(" INICIANDO NÍVEL (COM REGIÕES): ", sNivel);
+    println(" Preparando dados na memoria...");
+    
+    decl dbMaster = new PcGive();
+    if (dbMaster.Load(sArquivoDat) == <>) {
+        println("ERRO: Nao foi possivel carregar ", sArquivoDat);
+        return;
+    }
+    
+    decl asNomes = dbMaster.GetAllNames();
+    decl iNumVars = sizerc(asNomes);
+    decl mTemp = dbMaster.GetVar(asNomes[0]);
+    decl iObs = rows(mTemp);
+
+    decl dbDated = new PcGive();
+    decl iAnoFim = 1997 + floor((iObs - 1) / 12);
+    decl iMesFim = (iObs - 1) - 12 * floor((iObs - 1) / 12) + 1;
+    
+    dbDated.Create(12, 1997, 1, iAnoFim, iMesFim);
+    
+    decl v, m, h;
+
+    for (v = 0; v < iNumVars; v++) {
+        decl sVarOriginal = asNomes[v];
+        decl mY = dbMaster.GetVar(sVarOriginal);
+        
+        dbDated.Append(mY, sVarOriginal);
+
+        mY = (mY .<= 0) .* 0.00000001 + (mY .> 0) .* mY; 
+        dbDated.Append(diff0(log(mY), 1), "DLog_" + sVarOriginal);
+    }
+
+    decl sArquivoTemp = "C:\\Windows\\Temp\\BaseOtimizada_" + sNivel + ".in7";
+    dbDated.SaveIn7(sArquivoTemp);
+    
+    delete dbDated;
+    delete dbMaster; 
+
+    println(" Dados cronologicos ajustados. Iniciando previsoes em paralelo...");
+    println("========================================================");
+
+    decl asModelos = {
+        {"AR12_Puro", "off", 0.01, "none"},
+        {"Autometrics_No_IIS", "on", 0.01, "none"}
+    };
+
+    decl iAnoTreinoFim = 2000, iMesTreinoFim = 12; 
+    decl iAnoMax = 2025, iMesMax = 12;             
+    decl iH = 24;                                  
+
+    oxprintlevel(-1); 
+
+    while (iAnoTreinoFim < iAnoMax || (iAnoTreinoFim == iAnoMax && iMesTreinoFim <= iMesMax)) 
+    {
+        for (m = 0; m < 2; m++) 
+        {
+            decl sNomeModelo = asModelos[m][0];
+            decl sAutoStatus = asModelos[m][1];
+            decl dPValor     = asModelos[m][2];
+            decl sInd        = asModelos[m][3];
+            
+            decl mPrevisaoPasso = nans(iH, iNumVars);
+
+            parallel for (v = 0; v < iNumVars; v++) 
+            {
+                decl sVarOriginal = asNomes[v];
+                decl sVarDLog = "DLog_" + sVarOriginal;
+
+                decl model = new PcGive();
+                model.Load(sArquivoTemp);
+
+                model.Deterministic(3); 
+                model.DeSelect();
+                
+                model.Select("Y", {sVarDLog, 0, 0});
+                model.Select("U", {"Constant", 0, 0});
+                model.Select("X", {sVarDLog, 1, 12});
+                model.Select("X", {"CSeasonal", 0, 10});
+
+                model.SetSelSample(-1, -1, iAnoTreinoFim, iMesTreinoFim);
+                model.SetForecasts(0, TRUE);
+                model.SetMethod("OLS");
+
+                if (sAutoStatus == "on") {
+                    decl iSuccess = 0;
+                    try {
+                        model.Autometrics(dPValor, sInd, 0);
+                        iSuccess = 1;
+                    } catch (err) {
+                        // Se falhar o Autometrics (por colinearidade de zeros), cai de volta pro AR12
+                        iSuccess = 0;
+                    }
+                }
+
+                model.Estimate();
+                decl mForc = model.Forecast(iH);
+                mForc = mForc[0]; 
+
+                if (mForc[0][0] == .NaN) {
+                    mForc = zeros(iH, 1);
+                }
+
+                mPrevisaoPasso[][v] = mForc;
+                delete model;
+            }
+
+            decl sPastaDestino = sPastaBaseSaida + sNivel + "\\" + sNomeModelo + "\\";
+            decl sNomeArquivo = sPastaDestino + "Prev_" + sprint(iAnoTreinoFim) + "_" + sprint(iMesTreinoFim) + ".csv";
+            savemat(sNomeArquivo, mPrevisaoPasso, asNomes);
+        }
+
+        oxprintlevel(0);
+        println(">>> Concluido: Janela terminando em ", iAnoTreinoFim, " M ", iMesTreinoFim);
+        oxprintlevel(-1);
+
+        iMesTreinoFim++;
+        if (iMesTreinoFim > 12) {
+            iMesTreinoFim = 1;
+            iAnoTreinoFim++;
+        }
+    }
+    
+    oxprintlevel(0); 
+}
+
+main()
+{
+    decl time = timer();
+    oxprintlevel(0); 
+
+    // CAMINHOS DE ORIGEM (Novas pastas das Regiões)
+    decl sPastaExp = "C:\\Users\\andre\\Documents\\FGV\\2026\\2026.1\\Monografia I\\Dados_Regioes\\Exportação\\";
+    decl sPastaImp = "C:\\Users\\andre\\Documents\\FGV\\2026\\2026.1\\Monografia I\\Dados_Regioes\\Importação\\";
+    
+    // CAMINHO DE DESTINO (Novas pastas de Resultados)
+    decl sPastaResultados = "C:\\Users\\andre\\Documents\\FGV\\2026\\2026.1\\Monografia I\\Forecasts 24 Regioes\\";
+
+    println("\n========================================================");
+    println(" INICIANDO BATERIA DE EXPORTACOES");
+    println("========================================================");
+    EstimarNivel(sPastaExp + "EXP_NCM_1_Regiao.dat", sPastaResultados, "EXP_NCM1_Regiao");
+    EstimarNivel(sPastaExp + "EXP_NCM_2_Regiao.dat", sPastaResultados, "EXP_NCM2_Regiao");
+
+    println("\n========================================================");
+    println(" INICIANDO BATERIA DE IMPORTACOES");
+    println("========================================================");
+    EstimarNivel(sPastaImp + "IMP_NCM_1_Regiao.dat", sPastaResultados, "IMP_NCM1_Regiao");
+    EstimarNivel(sPastaImp + "IMP_NCM_2_Regiao.dat", sPastaResultados, "IMP_NCM2_Regiao");
+
+    println("\n========================================================");
+    println(" TEMPO TOTAL DE EXECUCAO: ", timespan(time));
+    println("========================================================");
+}
