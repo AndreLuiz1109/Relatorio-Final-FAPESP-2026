@@ -1,4 +1,6 @@
-﻿Ordem para rodar os códigos:
+Pesquisa financiada pela FAPESP, processo nº 2026/01370-6.
+
+Ordem para rodar os códigos:
 1. Dados.R
 2. 01-COMEX-FORECAST-24.ox
 3. 02-COMEX_VAR_NIVEL_TOTAL_FORECAST_24.ox
