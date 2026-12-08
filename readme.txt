@@ -1,10 +1,9 @@
 Pesquisa financiada pela FAPESP, processo nº 2026/01370-6.
 
 Os caminhos de pastas estão definidos no início de cada script e devem ser
-ajustados ao computador de quem for rodar. Os dados do Comex Stat são
-baixados por "1. Dados.R". As expectativas do Boletim Focus (exp-focus.xlsx,
-imp-focus.xlsx e saldo_focus.xlsx) vêm do Sistema de Expectativas de
-Mercado do Banco Central e devem ficar em Dados/Focus/.
+ajustados ao computador de quem for rodar. O script "1. Dados.R" baixa os
+dados do Comex Stat e as expectativas do Boletim Focus (API do Banco
+Central, pacote rbcb) e grava as bases usadas pelos demais scripts.
 
 Ordem de execução:
 1.  1. Dados.R
